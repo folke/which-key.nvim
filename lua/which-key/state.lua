@@ -144,6 +144,11 @@ function M.setup()
     group = group,
     callback = function(ev)
       current_buf = ev.buf ---@type number
+      -- A non-focused float may enter a buffer while another remains current.
+      -- Reconcile after autocmd processing, without polling the main loop.
+      vim.schedule(function()
+        current_buf = vim.api.nvim_get_current_buf()
+      end)
       Util.trace(ev.event .. "(" .. ev.buf .. ")")
       Buf.get()
       Util.trace()
