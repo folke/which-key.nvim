@@ -87,10 +87,12 @@ function M.setup()
   end
 
   local cooldown = Util.cooldown()
+  local pending = 0
   -- this prevents restarting which-key in the same tick
   vim.api.nvim_create_autocmd("ModeChanged", {
     group = group,
     callback = function(ev)
+      pending = pending + 1
       Util.trace("ModeChanged(" .. ev.match .. ")")
       local mode = Buf.get()
 
@@ -112,7 +114,26 @@ function M.setup()
         -- make sure the buffer mode exists
       elseif mode and Util.xo() then
         if Config.triggers.modes[mode.mode] and not M.state then
-          M.start({ defer = defer() })
+          local id = pending
+          local is_deferred = defer()
+          vim.schedule(function()
+            if id ~= pending or M.state or cooldown() then
+              return
+            end
+            local cur_mode = Buf.get()
+            if not cur_mode or not Util.xo() or not Config.triggers.modes[cur_mode.mode] then
+              return
+            end
+            local cur_safe, cur_reason = M.safe(ev.match)
+            if not cur_safe then
+              Util.debug("Unsafe(" .. cur_reason .. ")")
+              Triggers.suspend(cur_mode)
+              cooldown(true)
+              M.stop()
+              return
+            end
+            M.start({ defer = is_deferred })
+          end)
         end
       elseif not ev.match:find("c") then
         M.stop()
